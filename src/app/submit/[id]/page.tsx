@@ -19,6 +19,7 @@ export default async function EditSubmissionPage({ params }: PageProps) {
   const [submission, licenses] = await Promise.all([
     prisma.submission.findFirst({
       where: { id, userId: session.user.id },
+      omit: { internalNotes: true },
       include: {
         categories: {
           include: {

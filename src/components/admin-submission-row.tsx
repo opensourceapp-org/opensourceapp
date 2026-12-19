@@ -12,6 +12,8 @@ import { submissionDisplayLogoUrl } from "@/lib/applications/logo-url";
 import { licenseSlugFromRepoMetadataJson } from "@/lib/applications/repo-metadata";
 import { moderateSubmissionAction } from "@/server/actions/admin";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
+import { SubmissionStatusBadge } from "@/components/submission-status-badge";
 
 type ModerationStatus =
   | "UNDER_REVIEW"
@@ -38,9 +40,15 @@ type RowProps = {
     forks: number | null;
     primaryLanguage: string | null;
     repoMetadataJson: unknown;
-    repositoryVerification?: { logoSvgSanitized: string | null } | null;
-    user: { email: string; name: string | null };
+    createdAt?: Date | string;
+    repositoryVerification?: {
+      logoSvgSanitized: string | null;
+      verifiedAt?: Date | string | null;
+    } | null;
+    categories?: { category: { name: string } }[];
+    user: { id?: string; email: string; name: string | null };
   };
+  showSubmitterProfileLink?: boolean;
 };
 
 function formatHostLabel(host: string | null): string | null {
@@ -69,7 +77,11 @@ function DetailField({
   );
 }
 
-export function AdminSubmissionRow({ submission, licenses }: RowProps) {
+export function AdminSubmissionRow({
+  submission,
+  licenses,
+  showSubmitterProfileLink = false,
+}: RowProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [feedbackAction, setFeedbackAction] = useState<FeedbackAction | null>(
@@ -138,10 +150,37 @@ export function AdminSubmissionRow({ submission, licenses }: RowProps) {
               </>
             ) : null}
             <span className="font-mono text-xs">{submission.user.email}</span>
+            {showSubmitterProfileLink && submission.user.id ? (
+              <>
+                <span className="text-muted-foreground/80"> · </span>
+                <Link
+                  href={`/admin/users/${submission.user.id}`}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Submitter profile
+                </Link>
+              </>
+            ) : null}
           </p>
+          {submission.createdAt ? (
+            <p className="text-xs text-muted-foreground">
+              Submitted{" "}
+              {new Date(submission.createdAt).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </p>
+          ) : null}
           </div>
         </div>
-        <Badge variant="outline">{submission.status}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <SubmissionStatusBadge status={submission.status} />
+          <Badge variant="outline">
+            {submission.repositoryVerification?.verifiedAt
+              ? "Ownership verified"
+              : "Ownership unverified"}
+          </Badge>
+        </div>
       </div>
 
       <div className="mt-4 space-y-4 border-t border-border pt-4">
@@ -186,6 +225,16 @@ export function AdminSubmissionRow({ submission, licenses }: RowProps) {
               <Badge variant="outline" className="font-normal">
                 {submission.primaryLanguage}
               </Badge>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </DetailField>
+
+          <DetailField label="Category">
+            {submission.categories?.length ? (
+              <span>
+                {submission.categories.map((row) => row.category.name).join(", ")}
+              </span>
             ) : (
               <span className="text-muted-foreground">—</span>
             )}
@@ -241,6 +290,15 @@ export function AdminSubmissionRow({ submission, licenses }: RowProps) {
             )}
           </DetailField>
         </div>
+      </div>
+
+      <div className="mt-3">
+        <Link
+          href={`/admin/submissions/${submission.id}`}
+          className="text-sm font-medium text-primary hover:underline"
+        >
+          View details
+        </Link>
       </div>
 
       {feedbackAction ? (

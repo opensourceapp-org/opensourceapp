@@ -5,39 +5,88 @@ import { requireRole } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { UserRole, SubmissionStatus, ApplicationClaimStatus } from "@/generated/prisma";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { AdminSubmissionRow } from "@/components/admin-submission-row";
 import { DataTable } from "@/components/admin/data-table";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { EmptyState } from "@/components/states/empty-state";
 import {
   auditStatusDetail,
   parseAuditMetadata,
 } from "@/lib/admin/audit-display";
+import { pendingSubmissionStatuses } from "@/lib/admin/submission-stats";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPage() {
+type SearchParams = Promise<{
+  q?: string;
+  status?: string;
+}>;
+
+const queueStatusOptions = [
+  "all",
+  "pending",
+  SubmissionStatus.SUBMITTED,
+  SubmissionStatus.UNDER_REVIEW,
+  SubmissionStatus.CHANGES_REQUESTED,
+  SubmissionStatus.APPROVED,
+  SubmissionStatus.REJECTED,
+] as const;
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   await requireRole(UserRole.MODERATOR, "/admin");
   const session = await auth();
-  const showBulkImport = isAdmin(
+  const showAdminTools = isAdmin(
     (session?.user?.role as UserRole) ?? UserRole.USER,
   );
+  const params = await searchParams;
+  const statusFilter = queueStatusOptions.includes(
+    params.status as (typeof queueStatusOptions)[number],
+  )
+    ? (params.status as (typeof queueStatusOptions)[number])
+    : "pending";
+  const q = params.q?.trim();
+
+  const statusWhere =
+    statusFilter === "all"
+      ? {
+          in: [
+            ...pendingSubmissionStatuses,
+            SubmissionStatus.APPROVED,
+            SubmissionStatus.REJECTED,
+          ],
+        }
+      : statusFilter === "pending"
+        ? { in: pendingSubmissionStatuses }
+        : statusFilter;
 
   const [queue, licenses, pendingClaimsCount] = await Promise.all([
     prisma.submission.findMany({
       where: {
-        status: {
-          in: [
-            SubmissionStatus.SUBMITTED,
-            SubmissionStatus.UNDER_REVIEW,
-            SubmissionStatus.CHANGES_REQUESTED,
-          ],
-        },
+        status: statusWhere,
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: "insensitive" } },
+                { repositoryUrl: { contains: q, mode: "insensitive" } },
+                { user: { email: { contains: q, mode: "insensitive" } } },
+                { user: { name: { contains: q, mode: "insensitive" } } },
+              ],
+            }
+          : {}),
       },
       orderBy: { createdAt: "asc" },
+      omit: { internalNotes: true },
       include: {
-        user: { select: { email: true, name: true } },
+        user: { select: { id: true, email: true, name: true } },
+        categories: { include: { category: { select: { name: true } } } },
         repositoryVerification: {
-          select: { logoSvgSanitized: true },
+          select: { logoSvgSanitized: true, verifiedAt: true },
         },
       },
     }),
@@ -109,7 +158,7 @@ export default async function AdminPage() {
             Moderation
           </h1>
           <p className="text-muted-foreground">
-            Review pending submissions and audit recent actions.
+            Review application requests, verification, and approval separately.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -118,8 +167,11 @@ export default async function AdminPage() {
               Maintainer claims ({pendingClaimsCount})
             </Link>
           </Button>
-          {showBulkImport && (
+          {showAdminTools && (
             <>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/users">Manage users</Link>
+              </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href="/admin/applications">Manage applications</Link>
               </Button>
@@ -131,10 +183,50 @@ export default async function AdminPage() {
         </div>
       </div>
 
+      <form
+        method="get"
+        className="flex flex-wrap items-end gap-4 rounded-lg border border-border bg-surface p-4"
+      >
+        <div className="min-w-[12rem] flex-1 space-y-2">
+          <Label htmlFor="q">Search</Label>
+          <Input
+            id="q"
+            name="q"
+            placeholder="App, repository, or submitter"
+            defaultValue={params.q ?? ""}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="status">Status</Label>
+          <select
+            id="status"
+            name="status"
+            defaultValue={statusFilter}
+            className="flex h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+          >
+            <option value="pending">Pending</option>
+            <option value="all">All reviewed</option>
+            <option value="SUBMITTED">Submitted</option>
+            <option value="UNDER_REVIEW">Under review</option>
+            <option value="CHANGES_REQUESTED">Changes requested</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </div>
+        <Button type="submit" size="sm">
+          Filter
+        </Button>
+      </form>
+
       <section className="space-y-4">
-        <h2 className="text-lg font-medium">Submission queue ({queue.length})</h2>
+        <h2 className="text-lg font-medium">
+          Application requests ({queue.length})
+        </h2>
         {queue.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Queue is empty.</p>
+          <EmptyState
+            title="No matching requests"
+            description="The queue is empty for this filter."
+          />
         ) : (
           <ul className="space-y-3">
             {queue.map((s) => (
@@ -142,6 +234,7 @@ export default async function AdminPage() {
                 key={s.id}
                 submission={s}
                 licenses={licenses}
+                showSubmitterProfileLink={showAdminTools}
               />
             ))}
           </ul>
