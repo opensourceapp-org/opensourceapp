@@ -4,6 +4,7 @@ import Google from "next-auth/providers/google";
 import Nodemailer from "next-auth/providers/nodemailer";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/db";
+import { touchLastActivity } from "@/lib/auth/last-activity";
 import type { UserRole } from "@/generated/prisma";
 
 declare module "next-auth" {
@@ -57,6 +58,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user) {
         session.user.id = user.id;
         session.user.role = (user as { role?: UserRole }).role ?? "USER";
+        void touchLastActivity(user.id);
       }
       return session;
     },

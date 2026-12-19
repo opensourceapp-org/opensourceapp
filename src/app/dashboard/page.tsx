@@ -27,6 +27,7 @@ export default async function DashboardPage() {
       status: { in: visibleSubmissionStatuses },
     },
     orderBy: { updatedAt: "desc" },
+    omit: { internalNotes: true },
     include: { application: true },
   });
 

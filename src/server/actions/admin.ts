@@ -10,8 +10,45 @@ import {
 import { publishSubmissionAsApplication } from "@/server/applications/publish";
 import { writeAuditLog } from "@/server/audit";
 import { parseModeratorFeedback } from "@/lib/validation/moderation";
+import {
+  notifyApplicationApproved,
+  notifyApplicationRejected,
+  notifyChangesRequested,
+} from "@/lib/email/notifications";
 import { SubmissionStatus, UserRole } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+const internalNotesSchema = z
+  .string()
+  .trim()
+  .max(4000, "Internal notes must be at most 4000 characters");
+
+function revalidateModerationPaths(submissionId: string, userId?: string) {
+  revalidatePath("/admin");
+  revalidatePath(`/admin/submissions/${submissionId}`);
+  revalidatePath("/dashboard");
+  revalidatePath("/apps");
+  if (userId) revalidatePath(`/admin/users/${userId}`);
+}
+
+async function sendModerationEmail(
+  nextStatus: SubmissionStatus,
+  submissionId: string,
+  feedback: string | null,
+) {
+  if (nextStatus === SubmissionStatus.APPROVED) {
+    await notifyApplicationApproved(submissionId);
+    return;
+  }
+  if (nextStatus === SubmissionStatus.REJECTED && feedback) {
+    await notifyApplicationRejected(submissionId, feedback);
+    return;
+  }
+  if (nextStatus === SubmissionStatus.CHANGES_REQUESTED && feedback) {
+    await notifyChangesRequested(submissionId, feedback);
+  }
+}
 
 export async function moderateSubmissionAction(
   submissionId: string,
@@ -37,6 +74,7 @@ export async function moderateSubmissionAction(
   if (!submission) return { error: "Not found" };
 
   if (submission.status === nextStatus) {
+    await sendModerationEmail(nextStatus, submissionId, feedback.value);
     return { ok: true };
   }
 
@@ -91,8 +129,41 @@ export async function moderateSubmissionAction(
     },
   });
 
-  revalidatePath("/admin");
-  revalidatePath("/dashboard");
-  revalidatePath("/apps");
+  await sendModerationEmail(nextStatus, submissionId, feedback.value);
+
+  revalidateModerationPaths(submissionId, submission.userId);
+  return { ok: true };
+}
+
+export async function saveInternalNotesAction(
+  submissionId: string,
+  internalNotes: string,
+) {
+  const session = await requireRole(UserRole.MODERATOR);
+  const parsed = internalNotesSchema.safeParse(internalNotes);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid notes" };
+  }
+
+  const submission = await prisma.submission.findUnique({
+    where: { id: submissionId },
+    select: { id: true, userId: true },
+  });
+  if (!submission) return { error: "Not found" };
+
+  await prisma.submission.update({
+    where: { id: submissionId },
+    data: { internalNotes: parsed.data || null },
+  });
+
+  await writeAuditLog({
+    actorId: session.user.id,
+    action: "submission.internal_notes",
+    entityType: "Submission",
+    entityId: submissionId,
+    metadata: { updated: true },
+  });
+
+  revalidateModerationPaths(submissionId, submission.userId);
   return { ok: true };
 }

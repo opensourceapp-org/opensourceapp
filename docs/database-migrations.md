@@ -27,6 +27,8 @@ npm run db:migrate:deploy
 npm run db:seed
 ```
 
+The `20261219100000_admin_users_email_outbox` migration adds `User.lastActivityAt`, `Submission.internalNotes`, and the `EmailOutbox` table. Apply it in production with `npm run db:migrate:deploy` before enabling email cron.
+
 ## Shadow database error (P3006 / `SubmissionStatus` does not exist)
 
 Older incremental migrations assumed a schema created outside Migrate. The repo now uses a single baseline migration `20251023000000_init`. Historical SQL files live under `prisma/migrations_legacy/` for reference only.

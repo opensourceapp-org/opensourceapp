@@ -22,8 +22,8 @@ Next.js (App Router), TypeScript, PostgreSQL, Prisma, Tailwind CSS, shadcn/ui, A
 
 ## Newsletter sign-ups
 
-Footer subscriptions are stored in PostgreSQL (`NewsletterSubscriber`). No email provider is required for the MVP — run migrations after pulling (`npm run db:migrate` or `npm run db:push`).
+Footer subscriptions are stored in PostgreSQL (`NewsletterSubscriber`). Newsletter campaigns are not sent from this app.
 
-To send campaigns later, export subscribers from the database or sync to an ESP (Resend, Postmark, Mailchimp, etc.) using your provider’s API key in environment variables; that integration is not wired in this repo yet.
+Submission and moderation emails use Resend. See [docs/email-notifications.md](docs/email-notifications.md) for environment variables, domain verification, the outbox cron, and the production migrate command. Email is not operational until the sending domain is verified and a real send succeeds.
 
 Architecture overview for the MVP lives in the project docs (`mvp-architecture.md`).

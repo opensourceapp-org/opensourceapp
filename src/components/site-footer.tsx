@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { NewsletterSubscribeForm } from "@/components/newsletter-subscribe-form";
+import { getSupportEmail, getSupportMailto } from "@/lib/support";
 
 export function SiteFooter() {
+  const supportEmail = getSupportEmail();
   return (
     <footer className="mt-16 border-t border-border bg-surface-muted/40">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1fr_minmax(0,20rem)] md:gap-12">
@@ -35,6 +37,18 @@ export function SiteFooter() {
             >
               Sign in
             </Link>
+            <Link
+              href="/contact"
+              className="inline-flex min-h-10 items-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            >
+              Contact
+            </Link>
+            <a
+              href={getSupportMailto()}
+              className="inline-flex min-h-10 items-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            >
+              {supportEmail}
+            </a>
           </nav>
         </div>
         <div className="space-y-3">

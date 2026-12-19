@@ -12,6 +12,7 @@ import { submissionFormSchema } from "@/lib/validation/submission";
 import { normalizeScreenshotUrlList } from "@/lib/validation/screenshot-urls";
 import { normalizeVideoUrl } from "@/lib/validation/video-url";
 import { canTransitionSubmission } from "@/lib/applications/submission-status";
+import { notifyNewSubmission } from "@/lib/email/notifications";
 import { Prisma, SubmissionStatus } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
 
@@ -357,6 +358,10 @@ export async function saveSubmissionAction(
       data.alternativeIds ?? [],
     );
     if (altSync.error) return { error: altSync.error };
+
+    if (status === SubmissionStatus.SUBMITTED) {
+      await notifyNewSubmission(submissionId);
+    }
 
     revalidatePath("/dashboard");
     return { id: submissionId, status };

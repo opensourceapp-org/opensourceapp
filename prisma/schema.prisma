@@ -63,15 +63,30 @@ enum ApplicationClaimStatus {
   REJECTED
 }
 
+enum EmailOutboxType {
+  NEW_SUBMISSION
+  APPLICATION_APPROVED
+  APPLICATION_REJECTED
+  CHANGES_REQUESTED
+}
+
+enum EmailOutboxStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
 model User {
   id            String    @id @default(cuid())
   name          String?
   email         String    @unique
   emailVerified DateTime?
   image         String?
-  role          UserRole  @default(USER)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  role           UserRole  @default(USER)
+  lastActivityAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   accounts                 Account[]
   sessions                 Session[]
@@ -294,6 +309,7 @@ model Submission {
   screenshotUrls         String[]         @default([])
   videoUrl               String?
   reviewerNotes          String?          @db.Text
+  internalNotes          String?          @db.Text
   reviewedAt             DateTime?
   deletedAt              DateTime?
   deletedById            String?
@@ -304,6 +320,7 @@ model Submission {
   categories              SubmissionCategory[]
   alternatives            SubmissionSoftware[]
   repositoryVerification  RepositoryVerification?
+  emailOutbox             EmailOutbox[]
 
   @@index([status, createdAt])
   @@index([userId])
@@ -406,4 +423,26 @@ model NewsletterSubscriber {
   name         String?
   source       String   @default("footer")
   subscribedAt DateTime @default(now())
+}
+
+model EmailOutbox {
+  id                String            @id @default(cuid())
+  submissionId      String
+  submission        Submission        @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  applicationId     String?
+  type              EmailOutboxType
+  recipient         String
+  status            EmailOutboxStatus @default(PENDING)
+  attemptCount      Int               @default(0)
+  providerMessageId String?
+  lastError         String?           @db.Text
+  idempotencyKey    String            @unique
+  payloadJson       Json
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  sentAt            DateTime?
+  nextAttemptAt     DateTime          @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([submissionId, type])
 }
