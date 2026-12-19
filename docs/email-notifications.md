@@ -27,7 +27,7 @@ Set these in Vercel (server-only). Do not prefix secrets with `NEXT_PUBLIC_`.
 npm run db:migrate:deploy
 ```
 
-Vercel Cron calls `GET /api/cron/email-outbox` every 5 minutes. The route requires:
+Vercel Cron calls `GET /api/cron/email-outbox` once a day (`0 3 * * *`) so the schedule stays valid on Hobby. On Pro, you can change it to `*/5 * * * *`. The route requires:
 
 ```http
 Authorization: Bearer $CRON_SECRET
